@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Library Management System | Home</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+
+  <main class="container">
+    <section class="card">
+      <div class="page-header" style="margin-bottom: 0.75rem;">
+        <div>
+          <h1>Welcome to BIM Digital Library</h1>
+          <p>Browse textbooks, check live copy availability, and track your borrowed books online.</p>
+        </div>
+        <div class="form-actions" style="margin-top: 0;">
+          <a href="/books.html" class="btn btn-primary">Browse Book Catalog</a>
+          <a href="/login.html" class="btn btn-secondary" id="homeAuthLink">Member Login</a>
+        </div>
+      </div>
+
+      <form id="homeSearchForm" class="toolbar" style="margin-top: 1rem; margin-bottom: 0;">
+        <div class="form-group">
+          <label for="homeSearchInput">Quick Book Search</label>
+          <input type="search" id="homeSearchInput" class="form-control" placeholder="Search by book title, ISBN, author, or category...">
+        </div>
+        <button type="submit" class="btn btn-primary">Search</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="page-header" style="margin-bottom: 0.75rem;">
+        <div>
+          <h2 class="card-title" style="border: none; margin: 0; padding: 0;">Featured Library Books</h2>
+        </div>
+        <a href="/books.html" class="btn btn-secondary btn-sm">View All Books</a>
+      </div>
+      <div id="homeAlert" class="alert hidden"></div>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Author</th>
+              <th>Category</th>
+              <th>ISBN</th>
+              <th>Availability</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="featuredBooksBody">
+            <tr><td colspan="6" class="text-center text-muted">Loading books...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2 class="card-title">For Students / Library Members</h2>
+        <ul>
+          <li>Search and filter books by title, ISBN, author, or subject category.</li>
+          <li>Check real-time available copy counts before visiting the library desk.</li>
+          <li>View currently borrowed books, due dates, and complete borrowing history.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2 class="card-title">For Librarians / Administrators</h2>
+        <ul>
+          <li>Manage book inventory, authors, categories, and member accounts.</li>
+          <li>Issue and return books with automatic copy count updates.</li>
+          <li>Monitor overdue books and print or export library reports.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const user = await initPageAuth({ activePage: 'home' });
+      const authLink = document.getElementById('homeAuthLink');
+      if (user && authLink) {
+        authLink.href = user.role === 'admin' ? '/admin-dashboard.html' : '/user-dashboard.html';
+        authLink.textContent = 'Go to Dashboard';
+      }
+
+      document.getElementById('homeSearchForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const q = document.getElementById('homeSearchInput').value.trim();
+        window.location.href = q ? `/books.html?search=${encodeURIComponent(q)}` : '/books.html';
+      });
+
+      try {
+        const data = await apiRequest('/api/books');
+        const books = data.books.slice(0, 6);
+        const tbody = document.getElementById('featuredBooksBody');
+        if (books.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">No books found in catalog.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = books.map((book) => `
+          <tr>
+            <td><strong>${escapeHtml(book.title)}</strong></td>
+            <td>${escapeHtml(book.author_name)}</td>
+            <td>${escapeHtml(book.category_name)}</td>
+            <td>${escapeHtml(book.isbn || 'N/A')}</td>
+            <td>
+              ${book.available_copies > 0
+                ? `<span class="badge badge-success">${book.available_copies} of ${book.total_copies} available</span>`
+                : `<span class="badge badge-danger">Unavailable (0 of ${book.total_copies})</span>`}
+            </td>
+            <td><a href="/book-details.html?id=${book.book_id}" class="btn btn-secondary btn-sm">Details</a></td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        showMessage('homeAlert', err.message, 'error');
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Book Catalog | Library Management System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Book Catalog</h1>
+        <p>Search library books and check real-time copy availability.</p>
+      </div>
+    </div>
+
+    <section class="card">
+      <form id="filterForm" class="toolbar">
+        <div class="form-group">
+          <label for="searchInput">Search (Title, ISBN, Author)</label>
+          <input type="search" id="searchInput" class="form-control" placeholder="Enter keyword...">
+        </div>
+        <div class="form-group">
+          <label for="categoryFilter">Category</label>
+          <select id="categoryFilter" class="form-control">
+            <option value="">All Categories</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="authorFilter">Author</label>
+          <select id="authorFilter" class="form-control">
+            <option value="">All Authors</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex: 0 0 auto; min-width: 150px;">
+          <label for="availabilityFilter">Availability</label>
+          <select id="availabilityFilter" class="form-control">
+            <option value="">All Books</option>
+            <option value="1">Available Only</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Filter</button>
+        <button type="button" id="resetFilterBtn" class="btn btn-secondary">Reset</button>
+      </form>
+
+      <div id="booksAlert" class="alert hidden"></div>
+
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Author</th>
+              <th>Category</th>
+              <th>ISBN</th>
+              <th>Year</th>
+              <th>Availability</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="booksTableBody">
+            <tr><td colspan="7" class="text-center text-muted">Loading catalog...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      await initPageAuth({ activePage: 'books' });
+
+      const params = new URLSearchParams(window.location.search);
+      const searchInput = document.getElementById('searchInput');
+      const categoryFilter = document.getElementById('categoryFilter');
+      const authorFilter = document.getElementById('authorFilter');
+      const availabilityFilter = document.getElementById('availabilityFilter');
+
+      if (params.get('search')) {
+        searchInput.value = params.get('search');
+      }
+
+      async function loadFilters() {
+        const [catData, authData] = await Promise.all([
+          apiRequest('/api/categories'),
+          apiRequest('/api/authors'),
+        ]);
+        categoryFilter.innerHTML = '<option value="">All Categories</option>' +
+          catData.categories.map((c) => `<option value="${c.category_id}">${escapeHtml(c.category_name)}</option>`).join('');
+        authorFilter.innerHTML = '<option value="">All Authors</option>' +
+          authData.authors.map((a) => `<option value="${a.author_id}">${escapeHtml(a.author_name)}</option>`).join('');
+      }
+
+      async function loadBooks() {
+        showMessage('booksAlert', '');
+        const query = new URLSearchParams();
+        if (searchInput.value.trim()) query.set('search', searchInput.value.trim());
+        if (categoryFilter.value) query.set('category_id', categoryFilter.value);
+        if (authorFilter.value) query.set('author_id', authorFilter.value);
+        if (availabilityFilter.value) query.set('available_only', availabilityFilter.value);
+
+        try {
+          const data = await apiRequest(`/api/books?${query.toString()}`);
+          const tbody = document.getElementById('booksTableBody');
+          if (data.books.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No books match your search criteria.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = data.books.map((book) => `
+            <tr>
+              <td><strong>${escapeHtml(book.title)}</strong></td>
+              <td>${escapeHtml(book.author_name)}</td>
+              <td>${escapeHtml(book.category_name)}</td>
+              <td>${escapeHtml(book.isbn || 'N/A')}</td>
+              <td>${escapeHtml(book.publication_year || '-')}</td>
+              <td>
+                ${book.available_copies > 0
+                  ? `<span class="badge badge-success">${book.available_copies} / ${book.total_copies} available</span>`
+                  : `<span class="badge badge-danger">Out of stock (0 / ${book.total_copies})</span>`}
+              </td>
+              <td><a href="/book-details.html?id=${book.book_id}" class="btn btn-secondary btn-sm">View Details</a></td>
+            </tr>
+          `).join('');
+        } catch (err) {
+          showMessage('booksAlert', err.message, 'error');
+        }
+      }
+
+      document.getElementById('filterForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        loadBooks();
+      });
+
+      document.getElementById('resetFilterBtn').addEventListener('click', () => {
+        searchInput.value = '';
+        categoryFilter.value = '';
+        authorFilter.value = '';
+        availabilityFilter.value = '';
+        loadBooks();
+      });
+
+      try {
+        await loadFilters();
+        await loadBooks();
+      } catch (err) {
+        showMessage('booksAlert', err.message, 'error');
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login | Library Management System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+
+  <main class="container">
+    <div class="card auth-box">
+      <h1 class="card-title">Member &amp; Librarian Login</h1>
+      <div id="loginAlert" class="alert hidden"></div>
+
+      <form id="loginForm" novalidate>
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input type="email" id="email" name="email" class="form-control" autocomplete="email" required placeholder="you@bimlibrary.edu.np">
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" class="form-control" autocomplete="current-password" required placeholder="Enter your password">
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="loginSubmitBtn">Login</button>
+          <a href="/register.html" class="btn btn-secondary">Create Student Account</a>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const existingUser = await initPageAuth({ activePage: 'login' });
+      if (existingUser) {
+        window.location.href = existingUser.role === 'admin' ? '/admin-dashboard.html' : '/user-dashboard.html';
+        return;
+      }
+
+      const form = document.getElementById('loginForm');
+      const submitBtn = document.getElementById('loginSubmitBtn');
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        showMessage('loginAlert', '');
+
+        const email = document.getElementById('email').value.trim();
+        const password = document.getElementById('password').value;
+
+        if (!email || !password) {
+          showMessage('loginAlert', 'Please enter both email and password.', 'error');
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Signing in...';
+
+        try {
+          const result = await apiRequest('/api/auth/login', {
+            method: 'POST',
+            body: { email, password },
+          });
+          window.location.href =
+            result.user.role === 'admin' ? '/admin-dashboard.html' : '/user-dashboard.html';
+        } catch (err) {
+          showMessage('loginAlert', err.message, 'error');
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Login';
+        }
+      });
+    });
+  </script>
+</body>
+</html>

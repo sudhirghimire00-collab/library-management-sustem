@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Overdue Books | Library Management System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+  <div class="admin-subnav" id="adminSubnav"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Overdue Books</h1>
+        <p>Automatically detected unreturned books whose due date has passed.</p>
+      </div>
+    </div>
+
+    <div id="overdueAlert" class="alert hidden"></div>
+
+    <section class="card">
+      <form id="overdueSearchForm" class="toolbar">
+        <div class="form-group">
+          <label for="searchOverdue">Search Student or Book Title</label>
+          <input type="search" id="searchOverdue" class="form-control" placeholder="Search overdue records...">
+        </div>
+        <button type="submit" class="btn btn-primary">Search</button>
+        <button type="button" id="resetOverdueBtn" class="btn btn-secondary">Reset</button>
+      </form>
+
+      <div class="table-responsive" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th>Tx #</th>
+              <th>Student Name</th>
+              <th>Book Title</th>
+              <th>Issue Date</th>
+              <th>Due Date</th>
+              <th>Overdue Days</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="overdueBody">
+            <tr><td colspan="8" class="text-center text-muted">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const user = await initPageAuth({
+        requireAuth: true,
+        requiredRole: 'admin',
+        activePage: 'admin-overdue',
+      });
+      if (!user) return;
+
+      async function loadOverdue() {
+        const search = document.getElementById('searchOverdue').value.trim();
+        const url = search
+          ? `/api/reports/overdue?search=${encodeURIComponent(search)}`
+          : '/api/reports/overdue';
+        const data = await apiRequest(url);
+        const tbody = document.getElementById('overdueBody');
+
+        if (data.overdue.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">No overdue books right now.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = data.overdue.map((row) => `
+          <tr>
+            <td>#${row.transaction_id}</td>
+            <td>${escapeHtml(row.student_name)}<br><small class="text-muted">${escapeHtml(row.student_email)}</small></td>
+            <td><strong>${escapeHtml(row.book_title)}</strong></td>
+            <td>${escapeHtml(row.issue_date)}</td>
+            <td>${escapeHtml(row.due_date)}</td>
+            <td><strong>${row.overdue_days} day(s)</strong></td>
+            <td>${formatStatusBadge(row.status, row.is_overdue)}</td>
+            <td>
+              <button type="button" class="btn btn-success btn-sm mark-returned-btn" data-id="${row.transaction_id}">Record Return</button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      document.getElementById('overdueBody').addEventListener('click', async (e) => {
+        const btn = e.target.closest('.mark-returned-btn');
+        if (!btn) return;
+        showMessage('overdueAlert', '');
+        btn.disabled = true;
+        try {
+          const result = await apiRequest(`/api/borrowings/${btn.dataset.id}/return`, {
+            method: 'POST',
+            body: {},
+          });
+          showMessage('overdueAlert', result.message, 'success');
+          await loadOverdue();
+        } catch (err) {
+          showMessage('overdueAlert', err.message, 'error');
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('overdueSearchForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        loadOverdue().catch((err) => showMessage('overdueAlert', err.message, 'error'));
+      });
+
+      document.getElementById('resetOverdueBtn').addEventListener('click', () => {
+        document.getElementById('searchOverdue').value = '';
+        loadOverdue().catch((err) => showMessage('overdueAlert', err.message, 'error'));
+      });
+
+      loadOverdue().catch((err) => showMessage('overdueAlert', err.message, 'error'));
+    });
+  </script>
+</body>
+</html>

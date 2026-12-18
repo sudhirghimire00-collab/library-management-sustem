@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Profile | Library Management System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>My Account Profile</h1>
+        <p>View your account information and update permitted profile details.</p>
+      </div>
+    </div>
+
+    <div id="profileAlert" class="alert hidden"></div>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2 class="card-title">Account Summary</h2>
+        <dl class="detail-list" id="accountSummary">
+          <dt>Role</dt><dd id="summaryRole">-</dd>
+          <dt>Status</dt><dd id="summaryStatus">-</dd>
+          <dt>Email</dt><dd id="summaryEmail">-</dd>
+          <dt>Registered On</dt><dd id="summaryCreated">-</dd>
+        </dl>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">Update Profile Information</h2>
+        <form id="profileForm" novalidate>
+          <div class="form-group">
+            <label for="full_name">Full Name</label>
+            <input type="text" id="full_name" class="form-control" autocomplete="name" required>
+          </div>
+          <div class="form-group">
+            <label for="phone">Phone Number</label>
+            <input type="tel" id="phone" class="form-control" autocomplete="tel">
+          </div>
+          <div class="form-group">
+            <label for="current_password">Current Password (only if changing password)</label>
+            <input type="password" id="current_password" class="form-control" autocomplete="current-password">
+          </div>
+          <div class="form-group">
+            <label for="new_password">New Password (min 6 chars, optional)</label>
+            <input type="password" id="new_password" class="form-control" autocomplete="new-password" minlength="6">
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="saveProfileBtn">Save Changes</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const user = await initPageAuth({ requireAuth: true, activePage: 'profile' });
+      if (!user) return;
+
+      function populateUser(u) {
+        document.getElementById('summaryRole').textContent = u.role === 'admin' ? 'Administrator / Librarian' : 'Student / Member';
+        document.getElementById('summaryStatus').innerHTML = formatStatusBadge(u.status);
+        document.getElementById('summaryEmail').textContent = u.email;
+        document.getElementById('summaryCreated').textContent = u.created_at;
+        document.getElementById('full_name').value = u.full_name || '';
+        document.getElementById('phone').value = u.phone || '';
+      }
+
+      populateUser(user);
+
+      document.getElementById('profileForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        showMessage('profileAlert', '');
+        const btn = document.getElementById('saveProfileBtn');
+        const full_name = document.getElementById('full_name').value.trim();
+        const phone = document.getElementById('phone').value.trim();
+        const current_password = document.getElementById('current_password').value;
+        const new_password = document.getElementById('new_password').value;
+
+        if (!full_name) {
+          showMessage('profileAlert', 'Full name cannot be empty.', 'error');
+          return;
+        }
+
+        btn.disabled = true;
+        try {
+          const result = await apiRequest('/api/auth/profile', {
+            method: 'PUT',
+            body: { full_name, phone, current_password, new_password },
+          });
+          populateUser(result.user);
+          renderHeader(result.user, 'profile');
+          document.getElementById('current_password').value = '';
+          document.getElementById('new_password').value = '';
+          showMessage('profileAlert', result.message, 'success');
+        } catch (err) {
+          showMessage('profileAlert', err.message, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  </script>
+</body>
+</html>

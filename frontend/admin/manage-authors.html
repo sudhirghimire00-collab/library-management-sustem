@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Authors | Library Management System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+  <div class="admin-subnav" id="adminSubnav"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Manage Authors</h1>
+        <p>Add, update, search, and remove book authors.</p>
+      </div>
+    </div>
+
+    <div id="authorAlert" class="alert hidden"></div>
+
+    <section class="card">
+      <h2 class="card-title" id="authorFormTitle">Add Author</h2>
+      <form id="authorForm" novalidate>
+        <input type="hidden" id="authorId">
+        <div class="form-group">
+          <label for="author_name">Author Name *</label>
+          <input type="text" id="author_name" class="form-control" required placeholder="e.g. Abraham Silberschatz">
+        </div>
+        <div class="form-group">
+          <label for="biography">Biography</label>
+          <textarea id="biography" class="form-control" placeholder="Short author biography..."></textarea>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="saveAuthorBtn">Add Author</button>
+          <button type="button" class="btn btn-secondary hidden" id="cancelAuthorEditBtn">Cancel Edit</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Author List</h2>
+      <form id="authorSearchForm" class="toolbar">
+        <div class="form-group">
+          <label for="searchAuthor">Search Author</label>
+          <input type="search" id="searchAuthor" class="form-control" placeholder="Enter author name...">
+        </div>
+        <button type="submit" class="btn btn-primary">Search</button>
+        <button type="button" id="resetAuthorBtn" class="btn btn-secondary">Reset</button>
+      </form>
+
+      <div class="table-responsive" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Author Name</th>
+              <th>Biography</th>
+              <th>Books</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="authorsBody">
+            <tr><td colspan="5" class="text-center text-muted">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const user = await initPageAuth({
+        requireAuth: true,
+        requiredRole: 'admin',
+        activePage: 'admin-authors',
+      });
+      if (!user) return;
+
+      let authorsList = [];
+      const idInput = document.getElementById('authorId');
+      const formTitle = document.getElementById('authorFormTitle');
+      const saveBtn = document.getElementById('saveAuthorBtn');
+      const cancelBtn = document.getElementById('cancelAuthorEditBtn');
+
+      function resetForm() {
+        idInput.value = '';
+        document.getElementById('authorForm').reset();
+        formTitle.textContent = 'Add Author';
+        saveBtn.textContent = 'Add Author';
+        cancelBtn.classList.add('hidden');
+      }
+
+      async function loadAuthors() {
+        const q = document.getElementById('searchAuthor').value.trim();
+        const url = q ? `/api/authors?search=${encodeURIComponent(q)}` : '/api/authors';
+        const data = await apiRequest(url);
+        authorsList = data.authors;
+        const tbody = document.getElementById('authorsBody');
+        if (authorsList.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No authors found.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = authorsList.map((a) => `
+          <tr>
+            <td>#${a.author_id}</td>
+            <td><strong>${escapeHtml(a.author_name)}</strong></td>
+            <td>${escapeHtml(a.biography || '-')}</td>
+            <td>${a.book_count}</td>
+            <td class="table-actions">
+              <button type="button" class="btn btn-secondary btn-sm edit-btn" data-id="${a.author_id}">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm delete-btn" data-id="${a.author_id}">Delete</button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      document.getElementById('authorForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        showMessage('authorAlert', '');
+        const author_name = document.getElementById('author_name').value.trim();
+        const biography = document.getElementById('biography').value.trim();
+
+        if (!author_name) {
+          showMessage('authorAlert', 'Author name is required.', 'error');
+          return;
+        }
+
+        const editId = idInput.value;
+        saveBtn.disabled = true;
+        try {
+          const result = await apiRequest(editId ? `/api/authors/${editId}` : '/api/authors', {
+            method: editId ? 'PUT' : 'POST',
+            body: { author_name, biography },
+          });
+          showMessage('authorAlert', result.message, 'success');
+          resetForm();
+          await loadAuthors();
+        } catch (err) {
+          showMessage('authorAlert', err.message, 'error');
+        } finally {
+          saveBtn.disabled = false;
+        }
+      });
+
+      cancelBtn.addEventListener('click', resetForm);
+
+      document.getElementById('authorsBody').addEventListener('click', async (e) => {
+        const editBtn = e.target.closest('.edit-btn');
+        const deleteBtn = e.target.closest('.delete-btn');
+        if (editBtn) {
+          const author = authorsList.find((a) => a.author_id === Number(editBtn.dataset.id));
+          if (!author) return;
+          idInput.value = author.author_id;
+          document.getElementById('author_name').value = author.author_name;
+          document.getElementById('biography').value = author.biography || '';
+          formTitle.textContent = `Edit Author #${author.author_id}`;
+          saveBtn.textContent = 'Update Author';
+          cancelBtn.classList.remove('hidden');
+        }
+        if (deleteBtn) {
+          if (!window.confirm('Delete this author?')) return;
+          showMessage('authorAlert', '');
+          try {
+            const result = await apiRequest(`/api/authors/${deleteBtn.dataset.id}`, { method: 'DELETE' });
+            showMessage('authorAlert', result.message, 'success');
+            await loadAuthors();
+          } catch (err) {
+            showMessage('authorAlert', err.message, 'error');
+          }
+        }
+      });
+
+      document.getElementById('authorSearchForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        loadAuthors().catch((err) => showMessage('authorAlert', err.message, 'error'));
+      });
+
+      document.getElementById('resetAuthorBtn').addEventListener('click', () => {
+        document.getElementById('searchAuthor').value = '';
+        loadAuthors().catch((err) => showMessage('authorAlert', err.message, 'error'));
+      });
+
+      loadAuthors().catch((err) => showMessage('authorAlert', err.message, 'error'));
+    });
+  </script>
+</body>
+</html>

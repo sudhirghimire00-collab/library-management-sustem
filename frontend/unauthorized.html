@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Unauthorized Access | Library Management System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+
+  <main class="container">
+    <div class="card auth-box">
+      <h1 class="card-title" style="color: #991b1b;">403 &mdash; Unauthorized Access</h1>
+      <p>You do not have permission to view this page. Administrator privileges are required for library management operations.</p>
+      <div class="form-actions">
+        <a href="/index.html" class="btn btn-primary">Return Home</a>
+        <a href="/user-dashboard.html" class="btn btn-secondary">My Dashboard</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      initPageAuth();
+    });
+  </script>
+</body>
+</html>

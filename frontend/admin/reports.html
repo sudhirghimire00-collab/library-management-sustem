@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reports &amp; Settings | Library Management System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+  <div class="admin-subnav" id="adminSubnav"></div>
+
+  <main class="container">
+    <div class="page-header no-print">
+      <div>
+        <h1>Library Reports &amp; Settings</h1>
+        <p>Generate printable and CSV-exportable reports from live MySQL records.</p>
+      </div>
+      <div class="form-actions" style="margin-top: 0;">
+        <button type="button" class="btn btn-primary" id="printReportBtn">Print Report</button>
+        <button type="button" class="btn btn-secondary" id="exportCsvBtn">Export CSV</button>
+      </div>
+    </div>
+
+    <div id="reportAlert" class="alert hidden no-print"></div>
+
+    <section class="card">
+      <div class="toolbar no-print">
+        <div class="form-group">
+          <label for="reportType">Select Report</label>
+          <select id="reportType" class="form-control">
+            <option value="inventory">1. Complete Book Inventory</option>
+            <option value="available">2. Available Books</option>
+            <option value="issued_books">3. Issued Books (Summary)</option>
+            <option value="users">4. Registered Users</option>
+            <option value="transactions">5. Borrowing Transactions</option>
+            <option value="returned">6. Returned Books</option>
+            <option value="overdue">7. Overdue Books</option>
+          </select>
+        </div>
+        <div class="form-group" id="fromDateGroup">
+          <label for="fromDate">From Issue Date</label>
+          <input type="date" id="fromDate" class="form-control">
+        </div>
+        <div class="form-group" id="toDateGroup">
+          <label for="toDate">To Issue Date</label>
+          <input type="date" id="toDate" class="form-control">
+        </div>
+        <button type="button" class="btn btn-primary" id="generateReportBtn">Generate</button>
+      </div>
+
+      <h2 class="card-title" id="reportHeading">Complete Book Inventory</h2>
+      <div class="table-responsive" tabindex="0">
+        <table id="reportTable">
+          <thead id="reportHead"></thead>
+          <tbody id="reportBody">
+            <tr><td class="text-center text-muted">Loading report...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card no-print">
+      <h2 class="card-title">Basic Library Settings</h2>
+      <div id="settingsAlert" class="alert hidden"></div>
+      <form id="settingsForm" novalidate>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="library_name">Library Name *</label>
+            <input type="text" id="library_name" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label for="max_books_per_user">Max Active Books Per User *</label>
+            <input type="number" id="max_books_per_user" class="form-control" min="1" max="20" required>
+          </div>
+          <div class="form-group">
+            <label for="default_loan_days">Default Loan Period (Days) *</label>
+            <input type="number" id="default_loan_days" class="form-control" min="1" max="180" required>
+          </div>
+          <div class="form-group">
+            <label for="allow_duplicate_borrow">Allow Duplicate Active Borrowing</label>
+            <select id="allow_duplicate_borrow" class="form-control">
+              <option value="0">No (Recommended)</option>
+              <option value="1">Yes</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Save Library Settings</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const user = await initPageAuth({
+        requireAuth: true,
+        requiredRole: 'admin',
+        activePage: 'admin-reports',
+      });
+      if (!user) return;
+
+      let currentHeaders = [];
+      let currentRows = [];
+
+      const reportTypeSelect = document.getElementById('reportType');
+      const fromDateGroup = document.getElementById('fromDateGroup');
+      const toDateGroup = document.getElementById('toDateGroup');
+
+      function updateDateVisibility() {
+        const type = reportTypeSelect.value;
+        const showDates = type === 'transactions' || type === 'returned';
+        fromDateGroup.classList.toggle('hidden', !showDates);
+        toDateGroup.classList.toggle('hidden', !showDates);
+      }
+
+      function renderTable(title, headers, rows) {
+        document.getElementById('reportHeading').textContent = title;
+        currentHeaders = headers;
+        currentRows = rows;
+
+        document.getElementById('reportHead').innerHTML =
+          `<tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr>`;
+
+        const tbody = document.getElementById('reportBody');
+        if (rows.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="${headers.length}" class="text-center text-muted">No records found for this report.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = rows
+          .map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`)
+          .join('');
+      }
+
+      async function generateReport() {
+        showMessage('reportAlert', '');
+        const type = reportTypeSelect.value;
+        const fromDate = document.getElementById('fromDate').value;
+        const toDate = document.getElementById('toDate').value;
+
+        try {
+          if (type === 'inventory' || type === 'available' || type === 'issued_books') {
+            const filter = type === 'inventory' ? 'all' : type === 'available' ? 'available' : 'issued';
+            const data = await apiRequest(`/api/reports/books?filter=${filter}`);
+            const titles = {
+              inventory: 'Complete Book Inventory Report',
+              available: 'Available Books Report',
+              issued_books: 'Issued Books Summary Report',
+            };
+            renderTable(
+              titles[type],
+              ['ID', 'Title', 'ISBN', 'Author', 'Category', 'Total', 'Available', 'Issued'],
+              data.books.map((b) => [
+                b.book_id,
+                b.title,
+                b.isbn || '-',
+                b.author_name,
+                b.category_name,
+                b.total_copies,
+                b.available_copies,
+                b.issued_copies,
+              ])
+            );
+          } else if (type === 'users') {
+            const data = await apiRequest('/api/users');
+            renderTable(
+              'Registered Users Report',
+              ['User ID', 'Full Name', 'Email', 'Phone', 'Role', 'Status', 'Active Borrows', 'Total Borrows'],
+              data.users.map((u) => [
+                u.user_id,
+                u.full_name,
+                u.email,
+                u.phone || '-',
+                u.role,
+                u.status,
+                u.active_borrows,
+                u.total_borrows,
+              ])
+            );
+          } else if (type === 'transactions' || type === 'returned') {
+            const params = new URLSearchParams();
+            params.set('status', type === 'returned' ? 'returned' : 'all');
+            if (fromDate) params.set('from_date', fromDate);
+            if (toDate) params.set('to_date', toDate);
+            const data = await apiRequest(`/api/reports/transactions?${params.toString()}`);
+            renderTable(
+              type === 'returned' ? 'Returned Books Report' : 'Borrowing Transactions Report',
+              ['Tx ID', 'Student', 'Book Title', 'Issue Date', 'Due Date', 'Return Date', 'Status'],
+              data.transactions.map((t) => [
+                t.transaction_id,
+                t.student_name,
+                t.book_title,
+                t.issue_date,
+                t.due_date,
+                t.return_date || '-',
+                Number(t.is_overdue) === 1 ? 'overdue' : t.status,
+              ])
+            );
+          } else if (type === 'overdue') {
+            const data = await apiRequest('/api/reports/overdue');
+            renderTable(
+              'Overdue Books Report',
+              ['Tx ID', 'Student Name', 'Email', 'Book Title', 'Issue Date', 'Due Date', 'Overdue Days'],
+              data.overdue.map((o) => [
+                o.transaction_id,
+                o.student_name,
+                o.student_email,
+                o.book_title,
+                o.issue_date,
+                o.due_date,
+                o.overdue_days,
+              ])
+            );
+          }
+        } catch (err) {
+          showMessage('reportAlert', err.message, 'error');
+        }
+      }
+
+      function exportCsv() {
+        if (currentHeaders.length === 0) return;
+        const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+        const csvLines = [
+          currentHeaders.map(escapeCsv).join(','),
+          ...currentRows.map((row) => row.map(escapeCsv).join(',')),
+        ];
+        const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `library-report-${reportTypeSelect.value}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }
+
+      async function loadSettings() {
+        const data = await apiRequest('/api/settings');
+        const s = data.settings;
+        document.getElementById('library_name').value = s.library_name;
+        document.getElementById('max_books_per_user').value = s.max_books_per_user;
+        document.getElementById('default_loan_days').value = s.default_loan_days;
+        document.getElementById('allow_duplicate_borrow').value = s.allow_duplicate_borrow ? '1' : '0';
+      }
+
+      document.getElementById('settingsForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        showMessage('settingsAlert', '');
+        try {
+          const result = await apiRequest('/api/settings', {
+            method: 'PUT',
+            body: {
+              library_name: document.getElementById('library_name').value.trim(),
+              max_books_per_user: document.getElementById('max_books_per_user').value,
+              default_loan_days: document.getElementById('default_loan_days').value,
+              allow_duplicate_borrow: document.getElementById('allow_duplicate_borrow').value === '1',
+            },
+          });
+          showMessage('settingsAlert', result.message, 'success');
+        } catch (err) {
+          showMessage('settingsAlert', err.message, 'error');
+        }
+      });
+
+      reportTypeSelect.addEventListener('change', () => {
+        updateDateVisibility();
+        generateReport();
+      });
+      document.getElementById('generateReportBtn').addEventListener('click', generateReport);
+      document.getElementById('printReportBtn').addEventListener('click', () => window.print());
+      document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+
+      updateDateVisibility();
+      await Promise.all([generateReport(), loadSettings()]);
+    });
+  </script>
+</body>
+</html>

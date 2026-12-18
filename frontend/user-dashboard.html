@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Dashboard | Library Management System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 id="welcomeHeading">My Library Dashboard</h1>
+        <p>Track your currently borrowed books, upcoming due dates, and borrowing history.</p>
+      </div>
+      <a href="/books.html" class="btn btn-primary">Browse Books</a>
+    </div>
+
+    <div id="userDashAlert" class="alert hidden"></div>
+
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Currently Borrowed</div>
+        <div class="stat-value" id="statCurrent">0</div>
+      </div>
+      <div class="stat-card stat-danger">
+        <div class="stat-label">Overdue Books</div>
+        <div class="stat-value" id="statOverdue">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Returned Books</div>
+        <div class="stat-value" id="statReturned">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Borrowings</div>
+        <div class="stat-value" id="statTotal">0</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Currently Borrowed Books &amp; Due Dates</h2>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Transaction #</th>
+              <th>Book Title</th>
+              <th>Author</th>
+              <th>Issue Date</th>
+              <th>Due Date</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="currentBorrowingsBody">
+            <tr><td colspan="6" class="text-center text-muted">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Complete Borrowing History</h2>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Transaction #</th>
+              <th>Book Title</th>
+              <th>Issue Date</th>
+              <th>Due Date</th>
+              <th>Return Date</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody">
+            <tr><td colspan="6" class="text-center text-muted">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const user = await initPageAuth({ requireAuth: true, activePage: 'user-dashboard' });
+      if (!user) return;
+      if (user.role === 'admin') {
+        window.location.href = '/admin-dashboard.html';
+        return;
+      }
+
+      document.getElementById('welcomeHeading').textContent = `Welcome, ${user.full_name}`;
+
+      try {
+        const data = await apiRequest('/api/reports/dashboard');
+        document.getElementById('statCurrent').textContent = data.stats.currently_borrowed;
+        document.getElementById('statOverdue').textContent = data.stats.overdue_count;
+        document.getElementById('statReturned').textContent = data.stats.returned_count;
+        document.getElementById('statTotal').textContent = data.stats.total_borrowed;
+
+        const currentBody = document.getElementById('currentBorrowingsBody');
+        if (data.current_borrowings.length === 0) {
+          currentBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">You do not have any borrowed books right now.</td></tr>';
+        } else {
+          currentBody.innerHTML = data.current_borrowings.map((tx) => `
+            <tr>
+              <td>#${tx.transaction_id}</td>
+              <td><a href="/book-details.html?id=${tx.book_id}"><strong>${escapeHtml(tx.book_title)}</strong></a></td>
+              <td>${escapeHtml(tx.author_name)}</td>
+              <td>${escapeHtml(tx.issue_date)}</td>
+              <td>${escapeHtml(tx.due_date)}</td>
+              <td>
+                ${formatStatusBadge(tx.status, tx.is_overdue)}
+                ${Number(tx.is_overdue) === 1 ? ` <small class="text-muted">(${tx.overdue_days} day(s) late)</small>` : ''}
+              </td>
+            </tr>
+          `).join('');
+        }
+
+        const historyBody = document.getElementById('historyBody');
+        if (data.borrowing_history.length === 0) {
+          historyBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">No borrowing history yet.</td></tr>';
+        } else {
+          historyBody.innerHTML = data.borrowing_history.map((tx) => `
+            <tr>
+              <td>#${tx.transaction_id}</td>
+              <td>${escapeHtml(tx.book_title)}</td>
+              <td>${escapeHtml(tx.issue_date)}</td>
+              <td>${escapeHtml(tx.due_date)}</td>
+              <td>${escapeHtml(tx.return_date || '-')}</td>
+              <td>${formatStatusBadge(tx.status, tx.is_overdue)}</td>
+            </tr>
+          `).join('');
+        }
+      } catch (err) {
+        showMessage('userDashAlert', err.message, 'error');
+      }
+    });
+  </script>
+</body>
+</html>

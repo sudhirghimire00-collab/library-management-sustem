@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Categories | Library Management System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+  <div class="admin-subnav" id="adminSubnav"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Manage Categories</h1>
+        <p>Organize books into subject categories.</p>
+      </div>
+    </div>
+
+    <div id="categoryAlert" class="alert hidden"></div>
+
+    <section class="card">
+      <h2 class="card-title" id="catFormTitle">Add Category</h2>
+      <form id="categoryForm" novalidate>
+        <input type="hidden" id="categoryId">
+        <div class="form-group">
+          <label for="category_name">Category Name *</label>
+          <input type="text" id="category_name" class="form-control" required placeholder="e.g. Database Systems">
+        </div>
+        <div class="form-group">
+          <label for="description">Description</label>
+          <textarea id="description" class="form-control" placeholder="Brief description of this category..."></textarea>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="saveCatBtn">Add Category</button>
+          <button type="button" class="btn btn-secondary hidden" id="cancelCatEditBtn">Cancel Edit</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Category List</h2>
+      <form id="catSearchForm" class="toolbar">
+        <div class="form-group">
+          <label for="searchCategory">Search Category</label>
+          <input type="search" id="searchCategory" class="form-control" placeholder="Enter category name...">
+        </div>
+        <button type="submit" class="btn btn-primary">Search</button>
+        <button type="button" id="resetCatBtn" class="btn btn-secondary">Reset</button>
+      </form>
+
+      <div class="table-responsive" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Category Name</th>
+              <th>Description</th>
+              <th>Books</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="categoriesBody">
+            <tr><td colspan="5" class="text-center text-muted">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const user = await initPageAuth({
+        requireAuth: true,
+        requiredRole: 'admin',
+        activePage: 'admin-categories',
+      });
+      if (!user) return;
+
+      let categoriesList = [];
+      const idInput = document.getElementById('categoryId');
+      const formTitle = document.getElementById('catFormTitle');
+      const saveBtn = document.getElementById('saveCatBtn');
+      const cancelBtn = document.getElementById('cancelCatEditBtn');
+
+      function resetForm() {
+        idInput.value = '';
+        document.getElementById('categoryForm').reset();
+        formTitle.textContent = 'Add Category';
+        saveBtn.textContent = 'Add Category';
+        cancelBtn.classList.add('hidden');
+      }
+
+      async function loadCategories() {
+        const q = document.getElementById('searchCategory').value.trim();
+        const url = q ? `/api/categories?search=${encodeURIComponent(q)}` : '/api/categories';
+        const data = await apiRequest(url);
+        categoriesList = data.categories;
+        const tbody = document.getElementById('categoriesBody');
+        if (categoriesList.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No categories found.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = categoriesList.map((c) => `
+          <tr>
+            <td>#${c.category_id}</td>
+            <td><strong>${escapeHtml(c.category_name)}</strong></td>
+            <td>${escapeHtml(c.description || '-')}</td>
+            <td>${c.book_count}</td>
+            <td class="table-actions">
+              <button type="button" class="btn btn-secondary btn-sm edit-btn" data-id="${c.category_id}">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm delete-btn" data-id="${c.category_id}">Delete</button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      document.getElementById('categoryForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        showMessage('categoryAlert', '');
+        const category_name = document.getElementById('category_name').value.trim();
+        const description = document.getElementById('description').value.trim();
+
+        if (!category_name) {
+          showMessage('categoryAlert', 'Category name is required.', 'error');
+          return;
+        }
+
+        const editId = idInput.value;
+        saveBtn.disabled = true;
+        try {
+          const result = await apiRequest(editId ? `/api/categories/${editId}` : '/api/categories', {
+            method: editId ? 'PUT' : 'POST',
+            body: { category_name, description },
+          });
+          showMessage('categoryAlert', result.message, 'success');
+          resetForm();
+          await loadCategories();
+        } catch (err) {
+          showMessage('categoryAlert', err.message, 'error');
+        } finally {
+          saveBtn.disabled = false;
+        }
+      });
+
+      cancelBtn.addEventListener('click', resetForm);
+
+      document.getElementById('categoriesBody').addEventListener('click', async (e) => {
+        const editBtn = e.target.closest('.edit-btn');
+        const deleteBtn = e.target.closest('.delete-btn');
+        if (editBtn) {
+          const cat = categoriesList.find((c) => c.category_id === Number(editBtn.dataset.id));
+          if (!cat) return;
+          idInput.value = cat.category_id;
+          document.getElementById('category_name').value = cat.category_name;
+          document.getElementById('description').value = cat.description || '';
+          formTitle.textContent = `Edit Category #${cat.category_id}`;
+          saveBtn.textContent = 'Update Category';
+          cancelBtn.classList.remove('hidden');
+        }
+        if (deleteBtn) {
+          if (!window.confirm('Delete this category?')) return;
+          showMessage('categoryAlert', '');
+          try {
+            const result = await apiRequest(`/api/categories/${deleteBtn.dataset.id}`, { method: 'DELETE' });
+            showMessage('categoryAlert', result.message, 'success');
+            await loadCategories();
+          } catch (err) {
+            showMessage('categoryAlert', err.message, 'error');
+          }
+        }
+      });
+
+      document.getElementById('catSearchForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        loadCategories().catch((err) => showMessage('categoryAlert', err.message, 'error'));
+      });
+
+      document.getElementById('resetCatBtn').addEventListener('click', () => {
+        document.getElementById('searchCategory').value = '';
+        loadCategories().catch((err) => showMessage('categoryAlert', err.message, 'error'));
+      });
+
+      loadCategories().catch((err) => showMessage('categoryAlert', err.message, 'error'));
+    });
+  </script>
+</body>
+</html>

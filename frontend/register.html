@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Register | Library Management System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+
+  <main class="container">
+    <div class="card auth-box">
+      <h1 class="card-title">Student Account Registration</h1>
+      <div id="registerAlert" class="alert hidden"></div>
+
+      <form id="registerForm" novalidate>
+        <div class="form-group">
+          <label for="full_name">Full Name</label>
+          <input type="text" id="full_name" name="full_name" class="form-control" autocomplete="name" required placeholder="e.g. Aarav Shrestha">
+        </div>
+
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input type="email" id="email" name="email" class="form-control" autocomplete="email" required placeholder="e.g. aarav@bimlibrary.edu.np">
+        </div>
+
+        <div class="form-group">
+          <label for="phone">Phone Number (Optional)</label>
+          <input type="tel" id="phone" name="phone" class="form-control" autocomplete="tel" placeholder="e.g. 9841000000">
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password (Minimum 6 characters)</label>
+          <input type="password" id="password" name="password" class="form-control" autocomplete="new-password" required minlength="6">
+        </div>
+
+        <div class="form-group">
+          <label for="confirm_password">Confirm Password</label>
+          <input type="password" id="confirm_password" name="confirm_password" class="form-control" autocomplete="new-password" required minlength="6">
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="registerBtn">Register</button>
+          <a href="/login.html" class="btn btn-secondary">Already have an account? Login</a>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const existingUser = await initPageAuth({ activePage: 'register' });
+      if (existingUser) {
+        window.location.href = existingUser.role === 'admin' ? '/admin-dashboard.html' : '/user-dashboard.html';
+        return;
+      }
+
+      const form = document.getElementById('registerForm');
+      const btn = document.getElementById('registerBtn');
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        showMessage('registerAlert', '');
+
+        const full_name = document.getElementById('full_name').value.trim();
+        const email = document.getElementById('email').value.trim();
+        const phone = document.getElementById('phone').value.trim();
+        const password = document.getElementById('password').value;
+        const confirmPassword = document.getElementById('confirm_password').value;
+
+        if (!full_name || !email || !password) {
+          showMessage('registerAlert', 'Please fill in all required fields.', 'error');
+          return;
+        }
+        if (password.length < 6) {
+          showMessage('registerAlert', 'Password must be at least 6 characters long.', 'error');
+          return;
+        }
+        if (password !== confirmPassword) {
+          showMessage('registerAlert', 'Passwords do not match.', 'error');
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = 'Creating account...';
+
+        try {
+          await apiRequest('/api/auth/register', {
+            method: 'POST',
+            body: { full_name, email, phone, password },
+          });
+          window.location.href = '/user-dashboard.html';
+        } catch (err) {
+          showMessage('registerAlert', err.message, 'error');
+          btn.disabled = false;
+          btn.textContent = 'Register';
+        }
+      });
+    });
+  </script>
+</body>
+</html>

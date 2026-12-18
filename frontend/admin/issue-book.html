@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Issue Book | Library Management System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+  <div class="admin-subnav" id="adminSubnav"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Issue Book</h1>
+        <p>Issue an available book to an active registered member using transactional stock updates.</p>
+      </div>
+    </div>
+
+    <div id="issueAlert" class="alert hidden"></div>
+
+    <section class="card">
+      <h2 class="card-title">Book Issue Form</h2>
+      <p class="text-muted" id="policyInfo">Loading library borrowing policy...</p>
+
+      <form id="issueForm" novalidate>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="user_id">Select Student / Member *</label>
+            <select id="user_id" class="form-control" required></select>
+          </div>
+          <div class="form-group">
+            <label for="book_id">Select Book *</label>
+            <select id="book_id" class="form-control" required></select>
+          </div>
+          <div class="form-group">
+            <label for="issue_date">Issue Date *</label>
+            <input type="date" id="issue_date" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label for="due_date">Due Date *</label>
+            <input type="date" id="due_date" class="form-control" required>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="issueSubmitBtn">Issue Book</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Currently Issued Books</h2>
+      <div class="table-responsive" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th>Tx #</th>
+              <th>Student</th>
+              <th>Book Title</th>
+              <th>Issue Date</th>
+              <th>Due Date</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="activeIssuedBody">
+            <tr><td colspan="6" class="text-center text-muted">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const user = await initPageAuth({
+        requireAuth: true,
+        requiredRole: 'admin',
+        activePage: 'admin-issue',
+      });
+      if (!user) return;
+
+      let defaultLoanDays = 14;
+      const issueDateInput = document.getElementById('issue_date');
+      const dueDateInput = document.getElementById('due_date');
+
+      function setDefaultDates() {
+        const today = new Date();
+        const due = new Date(today);
+        due.setDate(due.getDate() + defaultLoanDays);
+        issueDateInput.value = today.toISOString().slice(0, 10);
+        dueDateInput.value = due.toISOString().slice(0, 10);
+      }
+
+      async function loadFormData() {
+        const [settingsRes, usersRes, booksRes, borrowRes] = await Promise.all([
+          apiRequest('/api/settings'),
+          apiRequest('/api/users?role=user'),
+          apiRequest('/api/books'),
+          apiRequest('/api/borrowings?status=issued'),
+        ]);
+
+        const s = settingsRes.settings;
+        defaultLoanDays = Number(s.default_loan_days) || 14;
+        document.getElementById('policyInfo').textContent =
+          `Policy: Max ${s.max_books_per_user} active book(s) per member | Default loan: ${defaultLoanDays} days | Duplicate active copy: ${s.allow_duplicate_borrow ? 'Allowed' : 'Not allowed'}`;
+
+        if (!issueDateInput.value) setDefaultDates();
+
+        document.getElementById('user_id').innerHTML =
+          '<option value="">Select a member...</option>' +
+          usersRes.users
+            .map((u) => `<option value="${u.user_id}" ${u.status !== 'active' ? 'disabled' : ''}>${escapeHtml(u.full_name)} (${escapeHtml(u.email)}) ${u.status !== 'active' ? '[Inactive]' : `- Active: ${u.active_borrows}`}</option>`)
+            .join('');
+
+        document.getElementById('book_id').innerHTML =
+          '<option value="">Select a book...</option>' +
+          booksRes.books
+            .map((b) => `<option value="${b.book_id}" ${b.available_copies <= 0 ? 'disabled' : ''}>${escapeHtml(b.title)} — ${b.available_copies} of ${b.total_copies} available</option>`)
+            .join('');
+
+        const tbody = document.getElementById('activeIssuedBody');
+        if (borrowRes.borrowings.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">No books currently issued.</td></tr>';
+        } else {
+          tbody.innerHTML = borrowRes.borrowings.map((tx) => `
+            <tr>
+              <td>#${tx.transaction_id}</td>
+              <td>${escapeHtml(tx.student_name)}</td>
+              <td>${escapeHtml(tx.book_title)}</td>
+              <td>${escapeHtml(tx.issue_date)}</td>
+              <td>${escapeHtml(tx.due_date)}</td>
+              <td>${formatStatusBadge(tx.status, tx.is_overdue)}</td>
+            </tr>
+          `).join('');
+        }
+      }
+
+      document.getElementById('issueForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        showMessage('issueAlert', '');
+        const btn = document.getElementById('issueSubmitBtn');
+        const payload = {
+          user_id: document.getElementById('user_id').value,
+          book_id: document.getElementById('book_id').value,
+          issue_date: issueDateInput.value,
+          due_date: dueDateInput.value,
+        };
+
+        if (!payload.user_id || !payload.book_id) {
+          showMessage('issueAlert', 'Please select both a member and an available book.', 'error');
+          return;
+        }
+
+        btn.disabled = true;
+        try {
+          const result = await apiRequest('/api/borrowings', {
+            method: 'POST',
+            body: payload,
+          });
+          showMessage('issueAlert', result.message, 'success');
+          await loadFormData();
+        } catch (err) {
+          showMessage('issueAlert', err.message, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      loadFormData().catch((err) => showMessage('issueAlert', err.message, 'error'));
+    });
+  </script>
+</body>
+</html>

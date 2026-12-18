@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Users | Library Management System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+  <div class="admin-subnav" id="adminSubnav"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Manage Library Users</h1>
+        <p>Search members, view individual borrowing history, update details, and activate or deactivate accounts.</p>
+      </div>
+    </div>
+
+    <div id="userAlert" class="alert hidden"></div>
+
+    <section class="card hidden" id="userEditCard">
+      <h2 class="card-title" id="userEditTitle">Edit User</h2>
+      <form id="userEditForm" novalidate>
+        <input type="hidden" id="editUserId">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="edit_full_name">Full Name *</label>
+            <input type="text" id="edit_full_name" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label for="edit_email">Email *</label>
+            <input type="email" id="edit_email" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label for="edit_phone">Phone</label>
+            <input type="tel" id="edit_phone" class="form-control">
+          </div>
+          <div class="form-group">
+            <label for="edit_role">Role</label>
+            <select id="edit_role" class="form-control">
+              <option value="user">Student / User</option>
+              <option value="admin">Administrator</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="saveUserBtn">Save Changes</button>
+          <button type="button" class="btn btn-secondary" id="closeEditUserBtn">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card hidden" id="userDetailCard">
+      <div class="page-header" style="margin-bottom: 0.75rem;">
+        <div>
+          <h2 class="card-title" style="border: none; margin: 0; padding: 0;" id="detailUserHeading">Member Details</h2>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="closeDetailBtn">Close</button>
+      </div>
+      <dl class="detail-list" id="detailUserMeta" style="margin-bottom: 1rem;"></dl>
+      <h3 style="font-size: 1rem; margin: 0.75rem 0 0.5rem;">Borrowing History</h3>
+      <div class="table-responsive" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th>Tx #</th>
+              <th>Book Title</th>
+              <th>Issue Date</th>
+              <th>Due Date</th>
+              <th>Return Date</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="detailHistoryBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Registered Accounts</h2>
+      <form id="userSearchForm" class="toolbar">
+        <div class="form-group">
+          <label for="searchUser">Search Name, Email, or Phone</label>
+          <input type="search" id="searchUser" class="form-control" placeholder="Search member...">
+        </div>
+        <div class="form-group" style="max-width: 180px;">
+          <label for="filterRole">Role</label>
+          <select id="filterRole" class="form-control">
+            <option value="">All Roles</option>
+            <option value="user">Students</option>
+            <option value="admin">Administrators</option>
+          </select>
+        </div>
+        <div class="form-group" style="max-width: 180px;">
+          <label for="filterStatus">Status</label>
+          <select id="filterStatus" class="form-control">
+            <option value="">All Statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Filter</button>
+        <button type="button" id="resetUserBtn" class="btn btn-secondary">Reset</button>
+      </form>
+
+      <div class="table-responsive" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Full Name</th>
+              <th>Email</th>
+              <th>Phone</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Active / Total Borrows</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="usersBody">
+            <tr><td colspan="8" class="text-center text-muted">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const currentUser = await initPageAuth({
+        requireAuth: true,
+        requiredRole: 'admin',
+        activePage: 'admin-users',
+      });
+      if (!currentUser) return;
+
+      let usersList = [];
+      const editCard = document.getElementById('userEditCard');
+      const detailCard = document.getElementById('userDetailCard');
+
+      async function loadUsers() {
+        const query = new URLSearchParams();
+        const search = document.getElementById('searchUser').value.trim();
+        const role = document.getElementById('filterRole').value;
+        const status = document.getElementById('filterStatus').value;
+        if (search) query.set('search', search);
+        if (role) query.set('role', role);
+        if (status) query.set('status', status);
+
+        const data = await apiRequest(`/api/users?${query.toString()}`);
+        usersList = data.users;
+        const tbody = document.getElementById('usersBody');
+        if (usersList.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">No users found.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = usersList.map((u) => `
+          <tr>
+            <td>#${u.user_id}</td>
+            <td><strong>${escapeHtml(u.full_name)}</strong></td>
+            <td>${escapeHtml(u.email)}</td>
+            <td>${escapeHtml(u.phone || '-')}</td>
+            <td>${u.role === 'admin' ? 'Admin' : 'Student'}</td>
+            <td>${formatStatusBadge(u.status)}</td>
+            <td>${u.active_borrows} / ${u.total_borrows}</td>
+            <td class="table-actions">
+              <button type="button" class="btn btn-secondary btn-sm view-btn" data-id="${u.user_id}">History</button>
+              <button type="button" class="btn btn-secondary btn-sm edit-btn" data-id="${u.user_id}">Edit</button>
+              ${u.user_id !== currentUser.user_id
+                ? `<button type="button" class="btn ${u.status === 'active' ? 'btn-danger' : 'btn-success'} btn-sm toggle-btn" data-id="${u.user_id}" data-status="${u.status}">
+                    ${u.status === 'active' ? 'Deactivate' : 'Activate'}
+                   </button>`
+                : ''}
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      document.getElementById('usersBody').addEventListener('click', async (e) => {
+        const viewBtn = e.target.closest('.view-btn');
+        const editBtn = e.target.closest('.edit-btn');
+        const toggleBtn = e.target.closest('.toggle-btn');
+
+        if (viewBtn) {
+          showMessage('userAlert', '');
+          try {
+            const data = await apiRequest(`/api/users/${viewBtn.dataset.id}`);
+            const u = data.user;
+            document.getElementById('detailUserHeading').textContent = `${u.full_name} (#${u.user_id})`;
+            document.getElementById('detailUserMeta').innerHTML = `
+              <dt>Email</dt><dd>${escapeHtml(u.email)}</dd>
+              <dt>Phone</dt><dd>${escapeHtml(u.phone || 'Not provided')}</dd>
+              <dt>Role</dt><dd>${u.role === 'admin' ? 'Administrator' : 'Student / Member'}</dd>
+              <dt>Account Status</dt><dd>${formatStatusBadge(u.status)}</dd>
+              <dt>Registered Date</dt><dd>${escapeHtml(u.created_at)}</dd>
+            `;
+            const hBody = document.getElementById('detailHistoryBody');
+            if (data.borrowing_history.length === 0) {
+              hBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">No borrowing history for this member.</td></tr>';
+            } else {
+              hBody.innerHTML = data.borrowing_history.map((tx) => `
+                <tr>
+                  <td>#${tx.transaction_id}</td>
+                  <td>${escapeHtml(tx.book_title)}</td>
+                  <td>${escapeHtml(tx.issue_date)}</td>
+                  <td>${escapeHtml(tx.due_date)}</td>
+                  <td>${escapeHtml(tx.return_date || '-')}</td>
+                  <td>${formatStatusBadge(tx.status, tx.is_overdue)}</td>
+                </tr>
+              `).join('');
+            }
+            detailCard.classList.remove('hidden');
+            detailCard.scrollIntoView({ behavior: 'smooth' });
+          } catch (err) {
+            showMessage('userAlert', err.message, 'error');
+          }
+        }
+
+        if (editBtn) {
+          const u = usersList.find((item) => item.user_id === Number(editBtn.dataset.id));
+          if (!u) return;
+          document.getElementById('editUserId').value = u.user_id;
+          document.getElementById('userEditTitle').textContent = `Edit User #${u.user_id}`;
+          document.getElementById('edit_full_name').value = u.full_name;
+          document.getElementById('edit_email').value = u.email;
+          document.getElementById('edit_phone').value = u.phone || '';
+          document.getElementById('edit_role').value = u.role;
+          editCard.classList.remove('hidden');
+          editCard.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        if (toggleBtn) {
+          const nextStatus = toggleBtn.dataset.status === 'active' ? 'inactive' : 'active';
+          showMessage('userAlert', '');
+          try {
+            const result = await apiRequest(`/api/users/${toggleBtn.dataset.id}/status`, {
+              method: 'PATCH',
+              body: { status: nextStatus },
+            });
+            showMessage('userAlert', result.message, 'success');
+            await loadUsers();
+          } catch (err) {
+            showMessage('userAlert', err.message, 'error');
+          }
+        }
+      });
+
+      document.getElementById('userEditForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        showMessage('userAlert', '');
+        const id = document.getElementById('editUserId').value;
+        const payload = {
+          full_name: document.getElementById('edit_full_name').value.trim(),
+          email: document.getElementById('edit_email').value.trim(),
+          phone: document.getElementById('edit_phone').value.trim(),
+          role: document.getElementById('edit_role').value,
+        };
+        try {
+          const result = await apiRequest(`/api/users/${id}`, {
+            method: 'PUT',
+            body: payload,
+          });
+          showMessage('userAlert', result.message, 'success');
+          editCard.classList.add('hidden');
+          await loadUsers();
+        } catch (err) {
+          showMessage('userAlert', err.message, 'error');
+        }
+      });
+
+      document.getElementById('closeEditUserBtn').addEventListener('click', () => editCard.classList.add('hidden'));
+      document.getElementById('closeDetailBtn').addEventListener('click', () => detailCard.classList.add('hidden'));
+
+      document.getElementById('userSearchForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        loadUsers().catch((err) => showMessage('userAlert', err.message, 'error'));
+      });
+
+      document.getElementById('resetUserBtn').addEventListener('click', () => {
+        document.getElementById('searchUser').value = '';
+        document.getElementById('filterRole').value = '';
+        document.getElementById('filterStatus').value = '';
+        loadUsers().catch((err) => showMessage('userAlert', err.message, 'error'));
+      });
+
+      loadUsers().catch((err) => showMessage('userAlert', err.message, 'error'));
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Book Details | Library Management System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="siteHeader"></header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 id="bookTitleHeading">Book Details</h1>
+        <p><a href="/books.html">&larr; Back to Book Catalog</a></p>
+      </div>
+    </div>
+
+    <div id="detailsAlert" class="alert hidden"></div>
+
+    <section class="card" id="bookDetailsCard">
+      <p class="text-muted">Loading book information...</p>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="siteFooter"></footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      await initPageAuth({ activePage: 'books' });
+      const params = new URLSearchParams(window.location.search);
+      const bookId = params.get('id');
+      const card = document.getElementById('bookDetailsCard');
+
+      if (!bookId) {
+        showMessage('detailsAlert', 'Missing book ID in URL.', 'error');
+        card.innerHTML = '';
+        return;
+      }
+
+      try {
+        const data = await apiRequest(`/api/books/${encodeURIComponent(bookId)}`);
+        const b = data.book;
+        document.getElementById('bookTitleHeading').textContent = b.title;
+        card.innerHTML = `
+          <h2 class="card-title">Catalog Record #${b.book_id}</h2>
+          <dl class="detail-list">
+            <dt>Book Title</dt>
+            <dd><strong>${escapeHtml(b.title)}</strong></dd>
+            <dt>ISBN</dt>
+            <dd>${escapeHtml(b.isbn || 'Not specified')}</dd>
+            <dt>Author</dt>
+            <dd>${escapeHtml(b.author_name)}</dd>
+            <dt>Category</dt>
+            <dd>${escapeHtml(b.category_name)}</dd>
+            <dt>Publisher</dt>
+            <dd>${escapeHtml(b.publisher || 'Not specified')}</dd>
+            <dt>Publication Year</dt>
+            <dd>${escapeHtml(b.publication_year || 'Not specified')}</dd>
+            <dt>Total Copies</dt>
+            <dd>${b.total_copies}</dd>
+            <dt>Available Copies</dt>
+            <dd>
+              ${b.available_copies > 0
+                ? `<span class="badge badge-success">${b.available_copies} available for borrowing</span>`
+                : `<span class="badge badge-danger">Currently unavailable (all copies issued)</span>`}
+            </dd>
+            <dt>Description</dt>
+            <dd>${escapeHtml(b.description || 'No description provided.')}</dd>
+            <dt>About Author</dt>
+            <dd>${escapeHtml(b.author_biography || 'No biography provided.')}</dd>
+          </dl>
+        `;
+      } catch (err) {
+        showMessage('detailsAlert', err.message, 'error');
+        card.innerHTML = '';
+      }
+    });
+  </script>
+</body>
+</html>
