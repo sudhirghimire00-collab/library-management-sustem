@@ -1,0 +1,12 @@
+/**
+ * Custom Application Error for predictable HTTP status codes and safe messages.
+ */
+class AppError extends Error {
+  constructor(message, statusCode = 400) {
+    super(message);
+    this.name = 'AppError';
+    this.statusCode = statusCode;
+  }
+}
+
+module.exports = AppError;
